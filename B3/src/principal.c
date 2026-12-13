@@ -12,6 +12,7 @@
 #include "rgb.h"
 #include "joystick.h"
 #include "pwm.h"
+#define TOTAL_VISTAS 5
 
 osThreadId_t tid_Th_Principal;                        // thread id
 void Th_Principal (void *argument);                   // thread function
@@ -35,7 +36,7 @@ osTimerId_t tim_bip;
 extern osMessageQueueId_t I2C_MsgQueue;
 extern osMessageQueueId_t I2C__sal_MsgQueue;
 //variables
-double Vmax, Vmin, Imax, Imin, Potencia, Temp, I, V;
+double Vmax, Vmin, Imax, Imin, Potencia, Temp, I, V, P, play, P_cons;
 MSGQUEUE_I2C mensajes_i2c;
 #define INA_MODE_CONT       0x4527U  // Shunt + Bus continuo (MODE = 111)
 #define INA_MODE_POWERDOWN  0x4520U  // Power-Down / Reposo  (MODE = 000)
@@ -112,15 +113,17 @@ void Th_Principal (void *argument) {
 		}else if(gesto.LARGA==0 && modo==1){
 			switch(gesto.Gesto){
 				case 'R':
-					if(vista==3){
+					P_cons=0;
+					if(vista==TOTAL_VISTAS){
 						vista=1;
 					}else{
 						vista++;
 					}
 					break;
 				case 'L':
+					P_cons=0;
 					if(vista==1){
-						vista=3;
+						vista=TOTAL_VISTAS;
 					}else{
 						vista--;
 					}
@@ -132,6 +135,13 @@ void Th_Principal (void *argument) {
 				case 'D':
 					Vmax=0;
 					Vmin=0;
+					break;
+				case 'C':
+					if(play==1){
+						play=0;
+					}else if(play==0){
+						play=1;
+					}
 					break;
 			}
 		}else if(gesto.LARGA==0 && modo==2){
@@ -243,8 +253,14 @@ void mod_medida(uint8_t vista_mod){
 	//Pedir I
 	MSGQUEUE_I2C msgI={.operacion=1 ,.sensor=0x40U,.medida='A'};
 	osMessageQueuePut(I2C_MsgQueue,&msgI,0,osWaitForever);
-	//Medir V
+	//Medir I
 	osMessageQueueGet(I2C__sal_MsgQueue,&I,NULL,osWaitForever);
+	
+	//Pedir I
+	MSGQUEUE_I2C msgP={.operacion=1 ,.sensor=0x40U,.medida='W'};
+	osMessageQueuePut(I2C_MsgQueue,&msgP,0,osWaitForever);
+	//Medir I
+	osMessageQueueGet(I2C__sal_MsgQueue,&P,NULL,osWaitForever);
 	
 	//ver MAXIMOS y minimos
 	// V
@@ -288,7 +304,22 @@ void mod_medida(uint8_t vista_mod){
 			snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf), "Vmax:%.2f V  Vmin:%.2f V",Vmax,Vmin);
 			mensage_LCD.linea = 2;
 			osMessageQueuePut(LCD_MsgQueue, &mensage_LCD, NULL, osWaitForever);
-			break;		
+			break;
+		case 4:
+			snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf), "Potencia: %.2f W",P);
+			mensage_LCD.linea = 2;
+			osMessageQueuePut(LCD_MsgQueue, &mensage_LCD, NULL, osWaitForever);
+			break;
+		case 5:
+			if(play==1){
+				snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf), "Pot_cons:%.2fW play",P_cons);
+				P_cons=P_cons + P;
+			} else{
+				snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf), "Pot_cons:%.2fW stop",P_cons);
+			}
+			mensage_LCD.linea = 2;
+			osMessageQueuePut(LCD_MsgQueue, &mensage_LCD, NULL, osWaitForever);
+			break;	
 	}
 
 }

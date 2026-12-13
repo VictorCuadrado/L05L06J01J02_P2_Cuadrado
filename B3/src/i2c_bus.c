@@ -14,6 +14,7 @@ void I2C_th_test(void *argument);            // test thread
 
 #define INA_RSHUNT        0.002       // Ohmios
 #define INA_CURRENT_LSB   0.0001 // 10 uA/bit (>= Imax/2^15; con Imax = 3.2 A -> 97.7 uA)
+#define INA_POWER_LSB     (25.0 * INA_CURRENT_LSB)   // 2.5 mW/bit
 
 // Configuracion: AVG=16 (010), VBUSCT=1.1ms (100), VSHCT=1.1ms (100), MODE=111 (shunt+bus continuo)
 // 0x4000 | (2<<9) | (4<<6) | (4<<3) | 7 = 0x4527
@@ -82,7 +83,8 @@ void I2C_Init_INA226(void);
 double I2C_Read_INA226_V(void);
 double I2C_Read_INA226_I(void);
 void I2C_Write(uint8_t addr, uint8_t reg, uint16_t value);
- 
+double I2C_Read_INA226_P(void);
+
 int Init_Th_I2C (void) {
   
   //I2C Initialization
@@ -119,16 +121,18 @@ void I2C_Thread (void *argument) {
   while (1) {
     osMessageQueueGet(I2C_MsgQueue, &mensaje, NULL, osWaitForever);
 		
-		if (mensaje.operacion == 0) {
+		if(mensaje.operacion == 0) {
 					I2C_Write(mensaje.sensor, mensaje.registro, mensaje.dato);
 				} else {
-					if (mensaje.sensor == 0x48U && mensaje.medida == 'T') {
+					if(mensaje.sensor == 0x48U && mensaje.medida == 'T') {
 						salida = I2C_Read_LM75B_Temp();
-					} else if (mensaje.sensor == 0x40U) {
+					} else if(mensaje.sensor == 0x40U) {
 						if (mensaje.medida == 'V') {
 							salida = I2C_Read_INA226_V();
-						} else if (mensaje.medida == 'A') {
+						} else if(mensaje.medida == 'A') {
 							salida = I2C_Read_INA226_I();
+						} else if(mensaje.medida == 'W'){
+							salida = I2C_Read_INA226_P();
 						}
 					} else {
 						salida = -1.0;
@@ -304,6 +308,21 @@ double I2C_Read_INA226_I(void){
 		
 			raw = (int16_t)(((uint16_t)buf[0] << 8) | buf[1]);
 			return raw * INA_CURRENT_LSB;
+
+}
+
+double I2C_Read_INA226_P(void){
+			uint8_t buf[2];
+			buf[0]=0x03U; 
+			double raw;
+			I2C_drv->MasterTransmit(INA_ADDR, buf, 1, true);      //buf --> Puntero a la primera direccion del array
+			osThreadFlagsWait(0x001U|0x02U, NULL, osWaitForever);
+			
+			I2C_drv->MasterReceive(INA_ADDR, buf, 2, false);
+			osThreadFlagsWait(0x001U|0x02U, NULL, osWaitForever);
+		
+			raw = ((uint16_t)buf[0] << 8) | buf[1]; 
+			return raw * INA_POWER_LSB;
 
 }
 
