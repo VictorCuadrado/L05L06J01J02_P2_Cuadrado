@@ -37,7 +37,8 @@ extern osMessageQueueId_t I2C__sal_MsgQueue;
 //variables
 double Vmax, Vmin, Imax, Imin, Potencia, Temp, I, V;
 MSGQUEUE_I2C mensajes_i2c;
-
+#define INA_MODE_CONT       0x4527U  // Shunt + Bus continuo (MODE = 111)
+#define INA_MODE_POWERDOWN  0x4520U  // Power-Down / Reposo  (MODE = 000)
 /*------JoyStick-----*/
 extern osMessageQueueId_t joy_MsgQueue;
 //variables
@@ -67,7 +68,7 @@ MSGQUEUE_com_t mensaje_com;
 int Init_Th_Principal (void) {
  
   
-  const osThreadAttr_t attr = { .name = "Principal" };
+  const osThreadAttr_t attr = { .name = "Principal", .stack_size = 2048 };
   tid_Th_Principal = osThreadNew(Th_Principal, NULL, &attr);
   
 	tim_bip=osTimerNew(Timer_bip_Callback,osTimerPeriodic,NULL,NULL);
@@ -81,37 +82,15 @@ int Init_Th_Principal (void) {
 void Th_Principal (void *argument) {
   (void)argument;
 	///
-	// inicializar VAl maximos y minimos
-		//Pedir temp
-	MSGQUEUE_I2C msg={.operacion=1 ,.sensor=0x48U,.medida='T'};
-	osMessageQueuePut(I2C_MsgQueue,&msg,0,osWaitForever);
-	//Medir temp
-	osMessageQueueGet(I2C__sal_MsgQueue,&Temp,NULL,osWaitForever);
-	
-	//Pedir V
-	MSGQUEUE_I2C msgV={.operacion=1 ,.sensor=0x40U,.medida='V'};
-	osMessageQueuePut(I2C_MsgQueue,&msgV,0,osWaitForever);
-	//Medir V
-	osMessageQueueGet(I2C__sal_MsgQueue,&V,NULL,osWaitForever);
-	
-	//Pedir I
-	MSGQUEUE_I2C msgI={.operacion=1 ,.sensor=0x40U,.medida='I'};
-	osMessageQueuePut(I2C_MsgQueue,&msgI,0,osWaitForever);
-	//Medir V
-	osMessageQueueGet(I2C__sal_MsgQueue,&I,NULL,osWaitForever);
-	
-	Vmax=V;
-	Vmin=V;
-	Imax=I;
-	Imin=I;
 	
 	MSGQUEUE_joystick_t gesto;
 	//osTimerStart(tim_principal_menu,1000);
 	MSGQUEUE_pwm bip={.duracion=500, .tono=500};
-  while (1) {    
-		osMessageQueueGet(joy_MsgQueue,&gesto,NULL,1000);
+  while (1) {  
+		osDelay(1000);
+		osMessageQueueGet(joy_MsgQueue,&gesto,NULL,0);
 		if(gesto.Gesto !='N'){
-			osMessageQueuePut(pwm_MsgQueue,&bip,NULL,1000);
+			osMessageQueuePut(pwm_MsgQueue,&bip,NULL,NULL);
 		}
 		if(gesto.Gesto=='C' && gesto.LARGA==1 && modo==0){
 			modo=1;
@@ -262,7 +241,7 @@ void mod_medida(uint8_t vista_mod){
 	osMessageQueueGet(I2C__sal_MsgQueue,&V,NULL,osWaitForever);
 	
 	//Pedir I
-	MSGQUEUE_I2C msgI={.operacion=1 ,.sensor=0x40U,.medida='I'};
+	MSGQUEUE_I2C msgI={.operacion=1 ,.sensor=0x40U,.medida='A'};
 	osMessageQueuePut(I2C_MsgQueue,&msgI,0,osWaitForever);
 	//Medir V
 	osMessageQueueGet(I2C__sal_MsgQueue,&I,NULL,osWaitForever);
@@ -282,6 +261,11 @@ void mod_medida(uint8_t vista_mod){
 		if(I<Imin){ //Imin
 		Imin=I;
 	}
+		
+	//inprimir com
+	snprintf(mensaje_com.mensaje, sizeof(MSGQUEUE_com_t), "%02d:%02d:%02d-->I:%.1f mA V:%.1f V\n\r",horas,minutos,segundos,I*1000,V);
+	osMessageQueuePut(com_MsgQueue, &mensaje_com, NULL, osWaitForever);
+
 	
 	//inprimir LCD
 	//linea 1
@@ -291,12 +275,12 @@ void mod_medida(uint8_t vista_mod){
 	//linea2
 	switch(vista){
 		case 1:
-			snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf), "I:%.2f mA  V:%.2f V",I*100,V);
+			snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf), "I:%.2f mA  V:%.2f V",I*1000,V);
 			mensage_LCD.linea = 2;
 			osMessageQueuePut(LCD_MsgQueue, &mensage_LCD, NULL, osWaitForever);
 			break;
 		case 2:
-			snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf), "Imax:%.2f mA  Imin:%.2f mA",Imax*100,Imin*100);
+			snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf), "Imax:%.2f mA Imin:%.2f mA",Imax*1000,Imin*1000);
 			mensage_LCD.linea = 2;
 			osMessageQueuePut(LCD_MsgQueue, &mensage_LCD, NULL, osWaitForever);
 			break;
@@ -304,39 +288,11 @@ void mod_medida(uint8_t vista_mod){
 			snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf), "Vmax:%.2f V  Vmin:%.2f V",Vmax,Vmin);
 			mensage_LCD.linea = 2;
 			osMessageQueuePut(LCD_MsgQueue, &mensage_LCD, NULL, osWaitForever);
-			break;
-	//inprimir com
-		snprintf(mensaje_com.mensaje, sizeof(MSGQUEUE_LCD_t), "%02d:%02d:%02d-->I:%.1f mA V:%.1f V/n/r",horas,minutos,segundos,I,V);
-		osMessageQueuePut(com_MsgQueue, &mensaje_com, NULL, osWaitForever);
-		
+			break;		
 	}
 
 }
 void mod_conf(void){
-	//reiniciar tem para segundos y minutos
-	/*
-	if(sel==0 && tem>=23){
-		tem=0;
-	}else if(tem>=59){
-		tem=0;
-	}
-	
-	if(sel != sel_ant){
-		if(sel==0){
-			horas_temp=tem;
-			sel_ant=0;
-		}
-		if(sel==1){
-			minutos_temp=tem;
-			sel_ant=1;
-		}
-		if(sel==2){
-			segundos_temp=tem;
-			sel_ant=2;
-		}
-		
-	}
-	*/
 	//inprimir LCD
 	//linea 1
 	snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf), "PROGRAMAR HORA");
@@ -345,17 +301,17 @@ void mod_conf(void){
 	//Linea 2
 	switch(sel){
 		case 0:
-			snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf),"    %02d:%02d:%02d",tem,minutos_temp,segundos_temp);
+			snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf),"  ->%02d:%02d:%02d",tem,minutos_temp,segundos_temp);
 			mensage_LCD.linea = 2;
 			osMessageQueuePut(LCD_MsgQueue, &mensage_LCD, NULL, osWaitForever);
 			break;
 		case 1:
-			snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf),"    %02d:%02d:%02d",horas_temp,tem,segundos_temp);
+			snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf),"  %02d:->%02d:%02d",horas_temp,tem,segundos_temp);
 			mensage_LCD.linea = 2;
 			osMessageQueuePut(LCD_MsgQueue, &mensage_LCD, NULL, osWaitForever);
 			break;
 		case 2:
-			snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf),"    %02d:%02d:%02d",horas_temp,minutos_temp,tem);
+			snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf),"  %02d:%02d:->%02d",horas_temp,minutos_temp,tem);
 			mensage_LCD.linea = 2;
 			osMessageQueuePut(LCD_MsgQueue, &mensage_LCD, NULL, osWaitForever);
 			break;
@@ -368,6 +324,15 @@ void selector_mod(void){
 		case 0:
 			mod_reposo();
 			if(modo != modoant){
+					// Poner INA226 en Power-Down
+				
+         MSGQUEUE_I2C msg_ina = {
+					.operacion = 0,          // Escritura (I2C_W)
+					.sensor    = 0x40U,      // INA226
+          .registro  = 0x00U,      // Configuration Register
+          .dato      = INA_MODE_POWERDOWN
+          };
+          osMessageQueuePut(I2C_MsgQueue, &msg_ina, 0, 0);
 					MSGQUEUE_RGB_t led={.led='R', .modo=3 };
 					osMessageQueuePut(RGB_MsgQueue	,&led,0,osWaitForever);
 					modoant=modo;
@@ -376,8 +341,17 @@ void selector_mod(void){
 		case 1:
 			mod_medida(vista);
 			if(modo != modoant){
+			// Despertar INA226 a modo continuo
+          MSGQUEUE_I2C msg_ina = {
+            .operacion = 0,          // Escritura (I2C_W)
+            .sensor    = 0x40U,      // INA226
+            .registro  = 0x00U,      // Configuration Register
+            .dato      = INA_MODE_CONT
+          };
+					osMessageQueuePut(I2C_MsgQueue, &msg_ina, 0, 0);
+					
 					MSGQUEUE_RGB_t led={.led='G', .modo=3 };
-					osMessageQueuePut(RGB_MsgQueue	,&led,0,osWaitForever);
+					osMessageQueuePut(RGB_MsgQueue	,&led,0,0);
 					modoant=modo;
 			}
 			break;

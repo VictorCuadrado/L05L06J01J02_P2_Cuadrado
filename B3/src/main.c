@@ -127,12 +127,12 @@ int main(void)
 
   /* Create thread functions that start executing, 
   Example: osThreadNew(app_main, NULL, NULL); */
+	Init_com();
   Init_clock();
 	Init_ThLCD();
 	Init_rgb();
 	Init_Th_I2C();
 	Init_pwm();
-	Init_com();
 	Init_joy();
 	osDelay(50);
 	Init_Th_Principal();

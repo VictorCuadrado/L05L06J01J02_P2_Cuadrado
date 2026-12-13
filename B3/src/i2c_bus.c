@@ -13,7 +13,7 @@ void I2C_Thread (void *argument);            // thread function
 void I2C_th_test(void *argument);            // test thread
 
 #define INA_RSHUNT        0.002       // Ohmios
-#define INA_CURRENT_LSB   0.00001    // 10 uA/bit (>= Imax/2^15; con Imax = 3.2 A -> 97.7 uA)
+#define INA_CURRENT_LSB   0.0001 // 10 uA/bit (>= Imax/2^15; con Imax = 3.2 A -> 97.7 uA)
 
 // Configuracion: AVG=16 (010), VBUSCT=1.1ms (100), VSHCT=1.1ms (100), MODE=111 (shunt+bus continuo)
 // 0x4000 | (2<<9) | (4<<6) | (4<<3) | 7 = 0x4527
@@ -107,6 +107,7 @@ int Init_Th_I2C (void) {
 }
  
 void I2C_Thread (void *argument) {
+	(void)argument;
 	I2C_Init_INA226();
   //double temp, voltaje, intensidad;
   I2C_Read_LM75B_Temp();
@@ -118,26 +119,22 @@ void I2C_Thread (void *argument) {
   while (1) {
     osMessageQueueGet(I2C_MsgQueue, &mensaje, NULL, osWaitForever);
 		
-		if(mensaje.operacion==0){
-			I2C_Write(mensaje.sensor, mensaje.registro, mensaje.dato);
-			salida=0;
-		}else{
-			if(mensaje.sensor==0x48U && mensaje.medida=='T'){
-				salida=I2C_Read_LM75B_Temp();
-			}else if(mensaje.sensor==0x40U){
-				if(mensaje.medida=='V'){
-					salida=I2C_Read_INA226_V();
-				}else if(mensaje.medida=='A'){
-					salida=I2C_Read_INA226_I();
+		if (mensaje.operacion == 0) {
+					I2C_Write(mensaje.sensor, mensaje.registro, mensaje.dato);
+				} else {
+					if (mensaje.sensor == 0x48U && mensaje.medida == 'T') {
+						salida = I2C_Read_LM75B_Temp();
+					} else if (mensaje.sensor == 0x40U) {
+						if (mensaje.medida == 'V') {
+							salida = I2C_Read_INA226_V();
+						} else if (mensaje.medida == 'A') {
+							salida = I2C_Read_INA226_I();
+						}
+					} else {
+						salida = -1.0;
+					}
+					osMessageQueuePut(I2C__sal_MsgQueue, &salida, 0, osWaitForever);
 				}
-			}else{
-				salida=-1.0;
-			}
-		}
-		osMessageQueuePut(I2C__sal_MsgQueue,
-                      &salida,
-                      0,
-                      osWaitForever);
 		
 		
     }

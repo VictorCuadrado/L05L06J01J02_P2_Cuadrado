@@ -81,7 +81,7 @@ void Escribe_L1 ( uint8_t * cadena ) {
 
  // Se recorre la cadena y se invoca a la funcion LCD_symbolToLocalBuffer_L1
  // con cada uno de los caracteres
-		for (int i=0;i <=256 ;i++){
+		for (int i=0;i <256 ;i++){
 		buffer[i]=0x00;
 	}
 	for(uint8_t i=0;cadena[i]!='\0' ;i++){
@@ -94,7 +94,7 @@ void Escribe_L2 ( uint8_t * cadena ) {
 
  // Se recorre la cadena y se invoca a la funcion LCD_symbolToLocalBuffer_L1
  // con cada uno de los caracteres
-	for (int i=256;i <=512 ;i++){
+	for (int i=256;i <512 ;i++){
 		buffer[i]=0x00;
 	}
 	

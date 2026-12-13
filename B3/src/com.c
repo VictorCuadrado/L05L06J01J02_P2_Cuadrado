@@ -4,6 +4,7 @@
 #include "Driver_USART.h"
 #include <string.h>
 #include <stdio.h>
+#include "com.h"
 /*----------------------------------------------------------------------------
  *      Thread 1 'Thread_Name': Sample thread
  *---------------------------------------------------------------------------*/
@@ -30,27 +31,25 @@ int USART_Init (void);
 
 //cola de mensajes
 osMessageQueueId_t com_MsgQueue;
-//Mensajes
-typedef struct{
-    char mensaje[41];
 
-} MSGQUEUE_com_t;
 
 //Hilo de Com
 int Init_com (void) {
-    //Iniciar el USART
-    if(USART_Init() != 0){
-        return -1;
-    }
-
+	
     //Iniciar la cola de mensajes
     com_MsgQueue = osMessageQueueNew(10, sizeof(MSGQUEUE_com_t), NULL);
     if(com_MsgQueue ==NULL){
         return(-1);
     }
+		
+    //Iniciar el USART
+    if(USART_Init() != 0){
+        return -1;
+    }
 
     //Iniciar el hilo
-    tid_com = osThreadNew(com, NULL, NULL);
+		const osThreadAttr_t attr = { .stack_size = 1024 };
+    tid_com = osThreadNew(com, NULL, &attr);
 		if (tid_com == NULL) {
 			return(-1);
 		}
@@ -64,10 +63,12 @@ void com (void *argument) {
     MSGQUEUE_com_t mensaje;
 
   while (1) {
+while (1) {
     osMessageQueueGet(com_MsgQueue, &mensaje, NULL, osWaitForever);
-		if (USARTdrv->Send(mensaje.mensaje, strlen(mensaje.mensaje)) == ARM_DRIVER_OK) {
-			osThreadFlagsWait(FLAG_SEND_DONE, osFlagsWaitAny, 100);
-		}
+    USARTdrv->Send(mensaje.mensaje, strlen(mensaje.mensaje));
+    osThreadFlagsWait(FLAG_SEND_DONE, osFlagsWaitAny, 100);
+}
+		
 				
 
   }
