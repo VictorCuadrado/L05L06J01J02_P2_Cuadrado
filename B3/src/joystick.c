@@ -62,6 +62,10 @@ int Init_joy (void) {
 		/*Habilitacion reloj E*/
 	__HAL_RCC_GPIOE_CLK_ENABLE();
 	
+	GPIO_InitStruct.Pin = GPIO_PIN_6;
+	GPIO_InitStruct.Mode = GPIO_MODE_IT_FALLING;
+	GPIO_InitStruct.Pull = GPIO_PULLUP;
+	HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 	//Configuracion pines B
 	GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING_FALLING;
 	GPIO_InitStruct.Pull = GPIO_PULLDOWN;
@@ -100,6 +104,7 @@ int Init_joy (void) {
     return(-1);
   }
 	HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
+	HAL_NVIC_EnableIRQ(EXTI9_5_IRQn);
 	
   return(0);
 }
@@ -109,6 +114,7 @@ void joy (void *argument) {
 	
 	while (1){	
     osThreadFlagsWait(0x01U, osFlagsWaitAny, osWaitForever);// esperar movimiento
+
     osTimerStart(tim_joy_rebote, T_REBOTE_MS);   /* reinicia el timer en cada rebote */
   }
 }
@@ -138,10 +144,18 @@ void EXTI15_10_IRQHandler(void){
   HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_14);
   HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_15);
 }
+//Gestion del callback sobrevoltaje
+void EXTI9_5_IRQHandler(void){
+  HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_6);
+}
+
 
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin){
 	(void)GPIO_Pin;
 	osThreadFlagsSet(tid_joy, 0x01U);
+	
+	
+	
 }
 
 ///Gestion de rebotes
@@ -181,6 +195,9 @@ void Timer_larga_Callback(void *arg){
 
 /* Lee qué dirección está pulsada (0 si ninguna) */
 char leer_gesto(void) {
+	if(HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_6) == GPIO_PIN_RESET){
+		return 'O';
+	}
   if(HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_10) == GPIO_PIN_SET){ 
 		return 'U';
 	}

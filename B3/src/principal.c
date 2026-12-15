@@ -27,9 +27,11 @@ void Timer_bip_Callback(void *arg);
 //modos y vistas 
 uint8_t modo=0 , modoant=-1, vista=1, sel=0, sel_ant=-1;
 // Variables temporales de conf
-uint8_t horas_temp=0, minutos_temp=0, segundos_temp=0,tem=0;
+uint8_t horas_temp=0, minutos_temp=0, segundos_temp=0,tem=0, tiempo=0;
 //timers principal
 osTimerId_t tim_bip;
+// OVER VOLTAJE
+extern uint16_t voltaje_lim;
 /*------------------------MODULOS------------------------------*/
 
 /*---------I2C--------*/
@@ -40,6 +42,9 @@ double Vmax, Vmin, Imax, Imin, Potencia, Temp, I, V, P, play, P_cons;
 MSGQUEUE_I2C mensajes_i2c;
 #define INA_MODE_CONT       0x4527U  // Shunt + Bus continuo (MODE = 111)
 #define INA_MODE_POWERDOWN  0x4520U  // Power-Down / Reposo  (MODE = 000)
+
+//optativas
+
 /*------JoyStick-----*/
 extern osMessageQueueId_t joy_MsgQueue;
 //variables
@@ -67,8 +72,7 @@ MSGQUEUE_com_t mensaje_com;
 
 
 int Init_Th_Principal (void) {
- 
-  
+	
   const osThreadAttr_t attr = { .name = "Principal", .stack_size = 2048 };
   tid_Th_Principal = osThreadNew(Th_Principal, NULL, &attr);
   
@@ -87,10 +91,46 @@ void Th_Principal (void *argument) {
 	MSGQUEUE_joystick_t gesto;
 	//osTimerStart(tim_principal_menu,1000);
 	MSGQUEUE_pwm bip={.duracion=500, .tono=500};
+	MSGQUEUE_pwm biiiip={.duracion=800, .tono=7000};
+	// Poner INA226 en Power-Down
+				
+         MSGQUEUE_I2C msg_ina = {
+					.operacion = 0,          // Escritura (I2C_W)
+					.sensor    = 0x40U,      // INA226
+          .registro  = 0x00U,      // Configuration Register
+          .dato      = INA_MODE_POWERDOWN
+          };
+          osMessageQueuePut(I2C_MsgQueue, &msg_ina, 0, 0);
+			
   while (1) {  
 		osDelay(1000);
 		osMessageQueueGet(joy_MsgQueue,&gesto,NULL,0);
-		if(gesto.Gesto !='N'){
+		if(gesto.Gesto =='O'){
+			
+			do{
+				//Pedir V
+				MSGQUEUE_I2C msgV={.operacion=1 ,.sensor=0x40U,.medida='V'};
+				osMessageQueuePut(I2C_MsgQueue,&msgV,0,osWaitForever);
+				//Medir V
+				osMessageQueueGet(I2C__sal_MsgQueue,&V,NULL,osWaitForever);
+				//inprimir com
+				snprintf(mensaje_com.mensaje, sizeof(MSGQUEUE_com_t), "SOBREVOLTAJE\n\r");
+				osMessageQueuePut(com_MsgQueue, &mensaje_com, NULL, osWaitForever);
+
+				
+				//inprimir LCD
+				//linea 1
+				snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf), "SOBREVOLTAJE");
+				mensage_LCD.linea = 1;
+				osMessageQueuePut(LCD_MsgQueue, &mensage_LCD, NULL, osWaitForever);
+				snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf), "SOBREVOLTAJE");
+				mensage_LCD.linea = 2;
+				osMessageQueuePut(LCD_MsgQueue, &mensage_LCD, NULL, osWaitForever);
+				osDelay(1000);
+				osMessageQueuePut(pwm_MsgQueue,&biiiip,NULL,NULL);
+			}while(V>voltaje_lim);
+		}
+		if(gesto.Gesto !='N' && gesto.Gesto !='O'){
 			osMessageQueuePut(pwm_MsgQueue,&bip,NULL,NULL);
 		}
 		if(gesto.Gesto=='C' && gesto.LARGA==1 && modo==0){
@@ -314,8 +354,9 @@ void mod_medida(uint8_t vista_mod){
 			if(play==1){
 				snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf), "Pot_cons:%.2fW play",P_cons);
 				P_cons=P_cons + P;
+				tiempo++;
 			} else{
-				snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf), "Pot_cons:%.2fW stop",P_cons);
+				snprintf((char*)mensage_LCD.Buf, sizeof(mensage_LCD.Buf), "Pot_cons:%.2fW/s stop",(double)P_cons/tiempo);
 			}
 			mensage_LCD.linea = 2;
 			osMessageQueuePut(LCD_MsgQueue, &mensage_LCD, NULL, osWaitForever);

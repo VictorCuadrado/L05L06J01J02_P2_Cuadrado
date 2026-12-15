@@ -4,7 +4,7 @@
 #define INA_ADDR 0x40U
 #define LM75B_ADDR 0x48U
 #define LM75B_REG_TMP 0x00U
- 
+
  
 osThreadId_t tid_I2C;                        // thread id
 osThreadId_t tid_test;                       // test thread id
@@ -83,7 +83,11 @@ void I2C_Init_INA226(void);
 double I2C_Read_INA226_V(void);
 double I2C_Read_INA226_I(void);
 void I2C_Write(uint8_t addr, uint8_t reg, uint16_t value);
+
+//Mejoras del sistema
 double I2C_Read_INA226_P(void);
+void I2C_Exces_consume(uint8_t voltaje_limite);
+uint16_t voltaje_lim=12;
 
 int Init_Th_I2C (void) {
   
@@ -118,9 +122,10 @@ void I2C_Thread (void *argument) {
   buf[0] = 0x00;
 	double salida;
 	MSGQUEUE_I2C mensaje;
+	I2C_Exces_consume(12);
   while (1) {
     osMessageQueueGet(I2C_MsgQueue, &mensaje, NULL, osWaitForever);
-		
+		I2C_Exces_consume(voltaje_lim);
 		if(mensaje.operacion == 0) {
 					I2C_Write(mensaje.sensor, mensaje.registro, mensaje.dato);
 				} else {
@@ -335,4 +340,24 @@ void I2C_Write(uint8_t addr, uint8_t reg, uint16_t value){
 
   I2C_drv->MasterTransmit(addr, buf, 3, false);
   osThreadFlagsWait(0x01U | 0x02U, osFlagsWaitAny, osWaitForever);
+}
+
+void I2C_Exces_consume(uint8_t voltaje_limite){
+	uint8_t buf[3];
+	buf[0]=0x07U;
+	uint16_t ALERT_LIMIT;
+	ALERT_LIMIT= (uint16_t)((voltaje_limite / 0.00125) + 0.5);
+
+  buf[1] = (uint8_t)(ALERT_LIMIT >> 8);// Enviar primero el byte mas significativo
+  buf[2] = (uint8_t)(ALERT_LIMIT & 0xFF);// Enviar despues el byte menos significativo
+	
+  I2C_drv->MasterTransmit(INA_ADDR, buf, 3, true);
+  osThreadFlagsWait(0x01U | 0x02U, osFlagsWaitAny, osWaitForever); //configurar el voltaje de alerta
+	
+	buf[0]=0x06U;
+	buf[1]=0x20U;
+	buf[2]=0x00U;
+  I2C_drv->MasterTransmit(INA_ADDR, buf, 3, false);
+  osThreadFlagsWait(0x01U | 0x02U, osFlagsWaitAny, osWaitForever);
+	
 }
