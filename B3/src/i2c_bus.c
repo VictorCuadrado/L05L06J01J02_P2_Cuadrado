@@ -42,7 +42,7 @@ Registers --> Page 22 of data sheet
 /*
 Temperatura codificada en Ca2
 Tiene 16 bits = 2 bytes, Si MSB a 0, temperatura positiva
-Cº = (Temp data)*0.125 --> positivo si 0, negativo si 1
+CÂº = (Temp data)*0.125 --> positivo si 0, negativo si 1
 
 Registros que no sinteresan --> Los 6 primeros bits a 0, los ultimos dos
                                 sirven para seleccionar 1 entre 4 registros
@@ -87,7 +87,7 @@ void I2C_Write(uint8_t addr, uint8_t reg, uint16_t value);
 //Mejoras del sistema
 double I2C_Read_INA226_P(void);
 void I2C_Exces_consume(uint8_t voltaje_limite);
-uint16_t voltaje_lim=12;
+uint16_t voltaje_lim=2;
 
 int Init_Th_I2C (void) {
   
@@ -212,7 +212,7 @@ void I2C_CallBack(uint32_t event){  //event --> Event that is received
   
 }
 
-//Funcion de inicialización del bus I2C
+//Funcion de inicializaciÃ³n del bus I2C
 void Init_I2C_Bus(void){
     //I2C Initialization --> Initialice the necessary GPIO as well
   I2C_drv->Initialize(I2C_CallBack);
